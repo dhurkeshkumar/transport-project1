@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Bus Booking - Original Map</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        :root { --neon: #00d2ff; --glass: rgba(255, 255, 255, 0.1); --available: #2ecc71; --booked: #e74c3c; --selected: #3498db; --classic-blue: #1a237e; }
+        body { margin: 0; font-family: 'Poppins', sans-serif; height: 100vh; background: #f0f2f5; color: #333; overflow: hidden; }
+
+        #welcome-screen {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: linear-gradient(rgba(10, 31, 63, 0.8), rgba(26, 35, 126, 0.9)), 
+                        url('https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?auto=format&fit=crop&q=80&w=2069');
+            background-size: cover; background-position: center;
+            z-index: 9999; display: flex; flex-direction: column; align-items: center; justify-content: center; color: white;
+        }
+        .welcome-card {
+            background: rgba(255, 255, 255, 0.1); padding: 40px; border-radius: 30px;
+            backdrop-filter: blur(20px); border: 2px solid white; text-align: center;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+        }
+        .bus-emoji { font-size: 60px; animation: drive 2s infinite linear; display: inline-block; }
+        @keyframes drive { 0% { transform: translateX(-10px); } 50% { transform: translateX(10px); } 100% { transform: translateX(-10px); } }
+        
+        .lang-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-top: 25px; }
+        .lang-btn {
+            padding: 15px; border-radius: 15px; border: 1px solid white;
+            background: transparent; color: white; font-weight: bold; cursor: pointer; transition: 0.3s;
+        }
+        .lang-btn:hover { background: white; color: var(--classic-blue); box-shadow: 0 5px 15px rgba(255,255,255,0.3); }
+
+        
+        #main-app { display: none; height: 100vh; flex-direction: column; }
+        header { 
+            padding: 15px; text-align: center; font-size: 24px; font-weight: 900; 
+            background: var(--classic-blue); color: white;
+            border-bottom: 3px solid var(--neon); letter-spacing: 2px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.2); z-index: 10;
+        }
+        
+        .content { display: flex; flex: 1; padding: 15px; gap: 15px; overflow: hidden; background: #e9ecef; }
+        .sidebar { width: 380px; background: white; border-radius: 20px; padding: 20px; overflow-y: auto; border: 1px solid #ddd; box-shadow: 0 4px 15px rgba(0,0,0,0.05); }
+
+        #map { flex: 1; border-radius: 20px; border: 2px solid #ddd; box-shadow: 0 4px 15px rgba(0,0,0,0.05); z-index: 1; }
+
+        .bus-card {
+            background: #fff; border-radius: 15px; padding: 15px; margin-bottom: 12px;
+            cursor: pointer; border: 1px solid #eee; transition: 0.3s;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.02);
+        }
+        .bus-card:hover { transform: translateY(-3px); box-shadow: 0 5px 15px rgba(0,0,0,0.1); border-color: var(--classic-blue); }
+        .bus-card.active { border-left: 8px solid var(--classic-blue); background: #e8eaf6; border-color: var(--classic-blue); }
+
+        .active-bus-header {
+            font-size: 19px; color: var(--classic-blue); font-weight: bold; padding: 12px; border-radius: 12px;
+            background: #e8eaf6; border-left: 5px solid var(--classic-blue); margin-bottom: 15px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+        }
+
+        .bus-cabin { background: #f8f9fa; padding: 15px; border-radius: 20px; border: 2px solid #ddd; margin-top: 15px; }
+        .seat-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; }
+        .seat { height: 24px; background: var(--available); border-radius: 4px; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 9px; color: white; font-weight: bold; border: 1px solid rgba(0,0,0,0.1); }
+        .seat.booked { background: var(--booked); cursor: not-allowed; opacity: 0.6; }
+        .seat.selected { background: var(--selected); color: white; outline: 2px solid white; box-shadow: 0 0 10px rgba(52, 152, 219, 0.5); }
+        .aisle { grid-column: 3; }
+
+     
+        .stop-label { background: white; color: black; padding: 2px 6px; border-radius: 4px; font-size: 10px; font-weight: bold; border: 1px solid #888; box-shadow: 0 2px 5px rgba(0,0,0,0.2); white-space: nowrap; }
+        
+        button { width: 100%; padding: 14px; border-radius: 12px; border: none; font-weight: bold; cursor: pointer; margin-top: 10px; font-size: 14px; transition: 0.3s; }
+        .btn-check { background: var(--classic-blue); color: white; text-transform: uppercase; }
+        .btn-check:hover { background: var(--secondary); }
+        .btn-book { background: #f1c40f; color: #000; display: none; }
+        .btn-driver { background: #e74c3c; color: white; margin-top: 20px; }
+    </style>
+</head>
+<body>
+
+<div id="welcome-screen">
+    <div class="welcome-card">
+        <div class="bus-emoji">🚌</div>
+        <h1 style="margin: 10px 0; letter-spacing: 3px;">SMART BUS BOOKING</h1>
+        <p style="opacity: 0.8;">Select Language to Continue / மொழியைத் தேர்ந்தெடுக்கவும்</p>
+        
+        <div class="lang-grid">
+            <button class="lang-btn" onclick="startApp('ta')">தமிழ் (Tamil)</button>
+            <button class="lang-btn" onclick="startApp('en')">English</button>
+            <button class="lang-btn" onclick="startApp('hi')">हिन्दी</button>
+            <button class="lang-btn" onclick="startApp('te')">తెలుగు</button>
+            <button class="lang-btn" onclick="startApp('ml')">മലയാളം</button>
+        </div>
+    </div>
+</div>
+
+<div id="main-app">
+    <header id="header-title">CITY BUS FLEET SYSTEM</header>
+    <div class="content">
+        <div class="sidebar">
+            <h4 id="list-title" style="color:var(--classic-blue); margin-top:0;">Available Fleet</h4>
+            <div id="bus-list"></div>
+        </div>
+        
+        <div id="map"></div>
+
+        <div class="sidebar">
+            <div id="active-title" class="active-bus-header">Select Bus</div>
+            
+            <div id="info-panel" style="background:#f8f9fa; padding:15px; border-radius:15px; font-size:13px; border: 1px solid #ddd; display:none;">
+                <b id="drv-lbl" style="color:#555;">Driver:</b> <span id="drv-name" style="color:var(--classic-blue); font-weight:bold;"></span> | 📞 <span id="drv-ph" style="color:var(--classic-blue);"></span><br>
+                <b id="route-lbl" style="color:#555;">Route:</b> <span id="route-path" style="font-weight:bold;"></span>
+            </div>
+
+            <div class="bus-cabin">
+                <div style="font-size: 10px; margin-bottom: 8px; color: #888; text-align:center; font-weight:bold;">FRONT / CABIN</div>
+                <div class="seat-grid" id="seat-layout"></div>
+            </div>
+
+            <div id="status-msg" style="margin-top:10px; text-align:center; font-weight:bold; font-size:14px;"></div>
+            <button id="btn-verify" class="btn-check" onclick="verifySeat()">Check Availability</button>
+            <button id="book-btn" style="background:#2ecc71; color:white; display:none;" onclick="confirmBooking()">RESERVE NOW</button>
+            <button class="btn-driver" onclick="alert('GPS Tracking Live!')">DRIVER CONSOLE</button>
+        </div>
+    </div>
+</div>
+
+
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+    const translations = {
+        ta: { header: "நகர பேருந்து முன்பதிவு", list: "பேருந்து பட்டியல்", drv: "டிரைவர்", route: "வழி", book: "முன்பதிவு", verify: "சரிபார்க்க", success: "தேர்வு: #", error: "இருக்கை தேவை!" },
+        en: { header: "CITY BUS BOOKING", list: "Available Fleet", drv: "Driver", route: "Route", book: "RESERVE NOW", verify: "CHECK SEAT", success: "Selected: #", error: "Select a seat!" }
+    };
+
+    let selectedLang = 'en';
+    let map, routeLine, stopMarkers = [], selectedSeat = null;
+
+    const fleet = [
+        { id: 1, n: "101", name: "Alpha Express", drv: "Manikandan", ph: "9876543201", stops: [{n:"Gandhipuram", l:[11.0168, 76.9558]}, {n:"Ukkadam", l:[10.9957, 76.9604]}], booked: [2, 10, 15, 45] },
+        { id: 2, n: "102", name: "Metro Link", drv: "Sivakumar", ph: "9876543202", stops: [{n:"Gandhipuram", l:[11.0168, 76.9558]}, {n:"Railway St", l:[11.0017, 76.9628]}], booked: [1, 5, 56] },
+        { id: 3, n: "103", name: "Hill Rider", drv: "Ravisankar", ph: "9876543203", stops: [{n:"Gandhipuram", l:[11.0168, 76.9558]}, {n:"Marudhamalai", l:[11.0450, 76.8500]}], booked: [20, 21, 22] },
+        { id: 4, n: "104", name: "South Flyer", drv: "Balamurugan", ph: "9876543204", stops: [{n:"Ukkadam", l:[10.9957, 76.9604]}, {n:"Pollachi", l:[10.6609, 77.0048]}], booked: [1, 2, 3] },
+        { id: 5, n: "105", name: "IT Corridor", drv: "Arunraj", ph: "9876543205", stops: [{n:"Gandhipuram", l:[11.0168, 76.9558]}, {n:"Saravanampatti", l:[11.0770, 76.9950]}], booked: [8, 9, 10] },
+        { id: 6, n: "106", name: "Skyline Connect", drv: "Gopinath", ph: "9876543206", stops: [{n:"Railway St", l:[11.0017, 76.9628]}, {n:"Sulur", l:[11.0267, 77.1254]}], booked: [12, 13] },
+        { id: 7, n: "107", name: "Temple City", drv: "Velusamy", ph: "9876543207", stops: [{n:"Ukkadam", l:[10.9957, 76.9604]}, {n:"Perur", l:[10.9800, 76.9100]}], booked: [1, 56] },
+        { id: 8, n: "108", name: "North Rider", drv: "Hariprasad", ph: "9876543208", stops: [{n:"Gandhipuram", l:[11.0168, 76.9558]}, {n:"Thudiyalur", l:[11.0802, 76.9415]}], booked: [11, 40] },
+        { id: 9, n: "109", name: "Airport Line", drv: "Kalaiarasan", ph: "9876543209", stops: [{n:"Railway St", l:[11.0017, 76.9628]}, {n:"Peelamedu", l:[11.0264, 77.0104]}], booked: [5, 6, 7] },
+        { id: 10, n: "110", name: "City Circular", drv: "Pandian", ph: "9876543210", stops: [{n:"Gandhipuram", l:[11.0168, 76.9558]}, {n:"Railway St", l:[11.0017, 76.9628]}], booked: [1, 2, 50] }
+    ];
+
+    function startApp(lang) {
+        selectedLang = lang;
+        document.getElementById('welcome-screen').style.display = 'none';
+        document.getElementById('main-app').style.display = 'flex';
+        const t = translations[lang] || translations['en'];
+        document.getElementById('header-title').innerText = t.header;
+        document.getElementById('list-title').innerText = t.list;
+        document.getElementById('drv-lbl').innerText = t.drv + ":";
+        document.getElementById('route-lbl').innerText = t.route + ":";
+        document.getElementById('book-btn').innerText = t.book;
+        document.getElementById('btn-verify').innerText = t.verify;
+        initMap();
+    }
+
+    function initMap() {
+   
+        map = L.map('map').setView([11.0168, 76.9558], 13);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '&copy; OpenStreetMap contributors'
+        }).addTo(map);
+
+        const listDiv = document.getElementById('bus-list');
+        fleet.forEach(b => {
+            const card = document.createElement('div');
+            card.className = 'bus-card';
+            card.id = `card-${b.id}`;
+            card.innerHTML = `<b>🚌 [${b.n}] ${b.name}</b><br><small style="color:var(--classic-blue)">${b.stops[0].n} ➔ ${b.stops[b.stops.length-1].n}</small>`;
+            card.onclick = () => selectBus(b);
+            listDiv.appendChild(card);
+        });
+        selectBus(fleet[0]);
+    }
+
+    function selectBus(bus) {
+        document.getElementById('active-title').innerText = `📽️ ${bus.n}: ${bus.name}`;
+        document.getElementById('info-panel').style.display = 'block';
+        document.getElementById('drv-name').innerText = bus.drv;
+        document.getElementById('drv-ph').innerText = bus.ph;
+        document.getElementById('route-path').innerText = bus.stops.map(s => s.n).join(" ➔ ");
+        document.querySelectorAll('.bus-card').forEach(c => c.classList.remove('active'));
+        document.getElementById(`card-${bus.id}`).classList.add('active');
+        selectedSeat = null; document.getElementById('book-btn').style.display = 'none';
+        document.getElementById('status-msg').innerText = "";
+
+        if(routeLine) map.removeLayer(routeLine);
+        stopMarkers.forEach(m => map.removeLayer(m)); stopMarkers = [];
+        const pts = bus.stops.map(s => s.l);
+
+        routeLine = L.polyline(pts, {color: '#1a237e', weight: 6, opacity: 0.8}).addTo(map);
+        bus.stops.forEach(s => {
+            const m = L.marker(s.l, {icon: L.divIcon({className: 'stop-label', html: s.n, iconSize: [60, 20]})}).addTo(map);
+            stopMarkers.push(m);
+        });
+        map.fitBounds(routeLine.getBounds(), {padding: [50, 50]});
+        generateSeats(bus);
+    }
+
+    function generateSeats(bus) {
+        const grid = document.getElementById('seat-layout'); grid.innerHTML = "";
+        let sCount = 1;
+        for (let r = 1; r <= 12; r++) {
+            for (let c = 1; c <= 6; c++) {
+                if (c === 3) grid.appendChild(Object.assign(document.createElement('div'), {className: 'aisle'}));
+                else if (sCount <= 56) {
+                    const s = sCount; const isB = bus.booked.includes(s);
+                    const seat = document.createElement('div');
+                    seat.className = `seat ${isB ? 'booked' : ''}`; seat.innerText = s;
+                    if(!isB) seat.onclick = () => { 
+                        document.querySelectorAll('.seat').forEach(el => el.classList.remove('selected')); 
+                        seat.classList.add('selected'); selectedSeat = s; 
+                        document.getElementById('status-msg').innerText = (translations[selectedLang].success || "Selected: #") + s;
+                    };
+                    grid.appendChild(seat); sCount++;
+                }
+            }
+        }
+    }
+
+    function verifySeat() { if(selectedSeat) document.getElementById('book-btn').style.display = "block"; else alert(translations[selectedLang].error); }
+    function confirmBooking() { alert("Booking Confirmed for " + selectedBus.name + " on Seat #" + selectedSeat); }
+</script>
+</body>
+</html>
